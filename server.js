@@ -5,16 +5,28 @@ const axios = require('axios');
 require('dotenv').config();
 
 const app = express();
-app.use(cors());
+
+// 1. CORS Configuration (Allows your Firebase App to talk to this Server)
+app.use(cors({
+    origin: [
+        "http://localhost:3000",                // For local testing
+        "https://arcadex-online-4c63a.web.app", // Your deployed Firebase App
+        "https://arcadex-online-4c63a.firebaseapp.com"
+    ],
+    credentials: true
+}));
+
 app.use(express.json());
 
-// 1. Database Connection
-const MONGO_URI = "mongodb+srv://arcadexonline_db_user:0M6JeTi2SbjpnqxS@4rcade.eeefoau.mongodb.net/?appName=4RCADE";
+// 2. Database Connection
+// Uses the Render Environment Variable if available, otherwise your hardcoded string
+const MONGO_URI = process.env.MONGO_URI || "mongodb+srv://arcadexonline_db_user:0M6JeTi2SbjpnqxS@4rcade.eeefoau.mongodb.net/?appName=4RCADE";
+
 mongoose.connect(MONGO_URI)
   .then(() => console.log('✅ MongoDB Connected'))
   .catch(err => console.error('❌ DB Error:', err));
 
-// 2. The Game Model
+// 3. The Game Model
 const GameSchema = new mongoose.Schema({
   title: String,
   image: String,
@@ -25,7 +37,8 @@ const GameSchema = new mongoose.Schema({
 });
 const Game = mongoose.model('Game', GameSchema);
 
-// 3. API Route: Get All Games
+// 4. API Route: Get All Games
+// Note: No authentication middleware here (public access)
 app.get('/api/games', async (req, res) => {
   try {
     const games = await Game.find();
@@ -35,12 +48,12 @@ app.get('/api/games', async (req, res) => {
   }
 });
 
-// 4. NEW IMPORT ROUTE (GameMonetize + Fallback)
+// 5. IMPORT ROUTE (GameMonetize + Fallback)
 app.get('/import-games', async (req, res) => {
   try {
     console.log("📡 Connecting to GameMonetize Network...");
     
-    // API URL: GameMonetize Feed (Usually Open Access)
+    // API URL: GameMonetize Feed
     const FEED_URL = "https://gamemonetize.com/rss.php?format=json&category=All&type=html5&amount=50";
 
     const response = await axios.get(FEED_URL, { timeout: 10000 });
@@ -51,7 +64,7 @@ app.get('/import-games', async (req, res) => {
     // Parse GameMonetize Structure
     if (Array.isArray(rawData)) {
       gameList = rawData;
-    } else if (rawData && Array.isArray(rawData.games)) { // Sometimes keys are 'games'
+    } else if (rawData && Array.isArray(rawData.games)) { 
        gameList = rawData.games;
     }
 
@@ -78,7 +91,7 @@ app.get('/import-games', async (req, res) => {
 
     const cleanGames = gameList.map(game => ({
       title: game.title,
-      image: game.thumb, // GameMonetize uses 'thumb'
+      image: game.thumb, 
       url: game.url,
       category: game.category || "Arcade",
       description: game.description || ""
@@ -96,4 +109,7 @@ app.get('/import-games', async (req, res) => {
   }
 });
 
-app.listen(5000, () => console.log('🚀 Server running on http://localhost:5000'));
+// 6. Server Listener
+// Vital: Use process.env.PORT for Render, fall back to 5000 for localhost
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
